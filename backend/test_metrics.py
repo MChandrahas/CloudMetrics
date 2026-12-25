@@ -157,6 +157,8 @@ def test_lambda_handler_publishes_to_sns(cur, monkeypatch):
     assert "2500 ms" in sent[0]["Message"]
 
 
-def test_lambda_handler_alerts_when_collector_is_down(cur):
+def test_stopped_collector_raises_an_alert(cur):
     add(cur, "5 minutes")
-    assert slo.handler({}, None) == {"alerts": ["no metrics collected in the last minute"]}
+    alerts = ["no metrics collected in the last minute"]
+    assert slo.handler({}, None) == {"alerts": alerts}
+    assert app.test_client().get("/metrics/current").get_json()["alerts"] == alerts

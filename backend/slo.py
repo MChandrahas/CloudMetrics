@@ -25,23 +25,29 @@ def check_latency(sample, limit_ms=LATENCY_LIMIT_MS):
     ]
 
 
+def recent_alerts(cur):
+    """Check the worst latency stored in the last minute."""
+    cur.execute("""
+        SELECT count(*) AS samples,
+               max(slowest_statement_ms) AS slowest_statement_ms,
+               max(longest_running_ms) AS longest_running_ms
+        FROM metrics_history WHERE ts > now() - interval '1 minute'
+    """)
+    worst = cur.fetchone()
+    if not worst["samples"]:  # a stopped collector must not look like good latency
+        return ["no metrics collected in the last minute"]
+    return check_latency(worst)
+
+
 def handler(event, context):
-    """Check the last minute of samples and send any alerts to the SNS topic, if one is set."""
+    """Log any recent alerts and send them to the SNS topic, if one is set."""
     conn = psycopg2.connect("", cursor_factory=RealDictCursor, connect_timeout=5)
     try:
         with conn.cursor() as cur:
-            cur.execute("""
-                SELECT count(*) AS samples,
-                       max(slowest_statement_ms) AS slowest_statement_ms,
-                       max(longest_running_ms) AS longest_running_ms
-                FROM metrics_history WHERE ts > now() - interval '1 minute'
-            """)
-            worst = cur.fetchone()
+            alerts = recent_alerts(cur)
     finally:
         conn.close()
 
-    # No samples means the collector is down, which must not look like good latency.
-    alerts = check_latency(worst) if worst["samples"] else ["no metrics collected in the last minute"]
     for alert in alerts:
         print("ALERT", alert)
 

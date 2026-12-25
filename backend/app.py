@@ -24,21 +24,12 @@ def health():
 
 @app.route('/metrics/current')
 def current():
-    """The newest sample, its age, and any latency alerts it raises."""
+    """The newest sample, and any latency alerts from the last minute."""
     with closing(collector.connect()) as conn, conn.cursor() as cur:
-        cur.execute("""
-            SELECT *, extract(epoch FROM now() - ts)::float8 AS age_seconds
-            FROM metrics_history ORDER BY ts DESC LIMIT 1
-        """)
+        cur.execute(f"SELECT {', '.join(collector.METRICS)} FROM metrics_history ORDER BY ts DESC LIMIT 1")
         sample = cur.fetchone()
-    if sample is None:
-        return jsonify({"error": "No samples yet"}), 404
-    del sample["ts"]
-    return jsonify({
-        "age_seconds": sample.pop("age_seconds"),
-        "metrics": sample,
-        "alerts": slo.check_latency(sample),
-    })
+        alerts = slo.recent_alerts(cur)
+    return jsonify({"metrics": sample or {}, "alerts": alerts})
 
 
 @app.route('/metrics/history')
