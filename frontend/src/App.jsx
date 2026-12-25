@@ -111,11 +111,11 @@ function Chart({ title, data, hours, lines, limit }) {
       <h3 style={{ marginTop: 0 }}>{title}</h3>
       <div style={{ height: '240px', width: '100%' }}>
         <ResponsiveContainer>
-          <LineChart data={data} margin={{ right: 30 }}>
+          <LineChart data={data} margin={{ right: 40 }}>
             <CartesianGrid stroke="#eee" vertical={false} />
             <XAxis dataKey="ts" type="number" domain={[now - hours * 3600, now]} allowDataOverflow
               tickFormatter={(ts) => time(ts, tick)} stroke="#666" />
-            <YAxis stroke="#666" />
+            <YAxis stroke="#666" allowDecimals={false} />
             <Tooltip labelFormatter={(ts) => time(ts)} formatter={format} />
             {Object.keys(lines).length > 1 && <Legend />}
             {limit && <ReferenceLine y={limit} ifOverflow="extendDomain" stroke="#dc2626" strokeDasharray="6 4"

@@ -36,7 +36,7 @@ Resources:
           Image: <YOUR_ECR_REPO_URI>:latest
           PortMappings: [{ContainerPort: 5000}]
           Environment:
-            - Name: DB_HOST
+            - Name: PGHOST
               Value: !GetAtt DBInstance.Endpoint.Address
 
   # 4. The Frontend Service (S3 + CloudFront)
