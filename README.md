@@ -101,7 +101,7 @@ Run on 25 December 2026, on Windows with PostgreSQL 18:
 - A deliberate 3 second query. The alert appeared in the collector log, the dashboard and
   the Lambda handler (called locally).
 - The 30-day view, using 259,195 made-up rows (30 days at one every 10 seconds). The API
-  answered in 167 ms and the table took 26 MB.
+  answered in about 250 ms and the table took 51 MB.
 
 The tests also pass on GitHub Actions, against PostgreSQL 15 from the Docker Compose file.
 
