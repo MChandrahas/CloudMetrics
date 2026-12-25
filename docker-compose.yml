@@ -1,4 +1,8 @@
-version: '3.8'
+x-db-env: &db-env
+  PGHOST: db
+  PGUSER: admin
+  PGPASSWORD: password123
+  PGDATABASE: cloudmetrics_db
 
 services:
   # 1. The Database (The Car)
@@ -23,9 +27,17 @@ services:
       - "5000:5000"
     depends_on:
       - db
-    environment:
-      - FLASK_ENV=development
-  
+    environment: *db-env
+
+  # Writes a sample to metrics_history every 10 seconds
+  collector:
+    build: ./backend
+    container_name: cloudmetrics_collector
+    command: ["python", "-u", "collector.py"]
+    depends_on:
+      - db
+    environment: *db-env
+
   frontend:
     build: ./frontend
     ports:
@@ -52,4 +64,5 @@ services:
     container_name: cloudmetrics_simulator
     depends_on:
       - db
+    environment: *db-env
     profiles: ["tools"]  # Only run when explicitly requested

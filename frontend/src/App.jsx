@@ -1,67 +1,139 @@
-import { useState, useEffect, useRef } from 'react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Activity, Server, Clock } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine, ResponsiveContainer } from 'recharts';
+import { Activity, Server, Clock, Lock } from 'lucide-react';
+
+const API = 'http://localhost:5000';
+const RANGES = { '1 hour': 1, '24 hours': 24, '7 days': 168, '30 days': 720 };
+const BLUE = '#257de0';
+const ORANGE = '#f47230';
+const panel = { backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' };
+
+const getJson = async (path) => {
+  const res = await fetch(API + path);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+};
+
+const format = (value) => (value == null ? '–' : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
 
 export default function App() {
-  const [metrics, setMetrics] = useState([]);
-  const [currentStats, setCurrentStats] = useState({ qps: 0, avgLatency: 0 });
-  const lastTotalCalls = useRef(0);
+  const [hours, setHours] = useState(1);
+  const [current, setCurrent] = useState(null);
+  const [history, setHistory] = useState([]);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    const fetchData = async () => {
+    let stopped = false;
+    const load = async () => {
       try {
-        const res = await fetch('http://localhost:5000/metrics/current');
-        const data = await res.json();
-        
-        // Calculate QPS (Current Total - Last Total)
-        const newCalls = data.total_calls - lastTotalCalls.current;
-        const qps = lastTotalCalls.current === 0 ? 0 : newCalls; // Ignore first jump
-        lastTotalCalls.current = data.total_calls;
-
-        // Update Chart History (Keep last 20 points)
-        const timestamp = new Date().toLocaleTimeString();
-        setMetrics(prev => [...prev.slice(-19), { time: timestamp, qps: qps }]);
-        
-        setCurrentStats({ 
-          qps: qps, 
-          avgLatency: data.avg_query_time_ms 
-        });
-
+        const [now, past] = await Promise.all([
+          getJson('/metrics/current'),
+          getJson(`/metrics/history?hours=${hours}`),
+        ]);
+        if (stopped) return;
+        setCurrent(now);
+        setHistory(past);
+        setError(null);
       } catch (err) {
-        console.error("API Error", err);
+        if (!stopped) setError(err.message);
       }
     };
+    load();
+    const interval = setInterval(load, 10000); // The collector writes one sample every 10s
+    return () => {
+      stopped = true;
+      clearInterval(interval);
+    };
+  }, [hours]);
 
-    const interval = setInterval(fetchData, 2000); // Poll every 2s
-    return () => clearInterval(interval);
-  }, []);
+  const metrics = current?.metrics ?? {};
+  const alerts = current?.alerts ?? [];
+  const status = error ? 'API error' : !current ? 'Loading' : alerts.length ? 'Alert' : 'Online';
+  const chart = { data: history, hours };
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', backgroundColor: '#f5f5f5', minHeight: '100vh' }}>
-      <h1 style={{ color: '#333' }}>🚀 CloudMetrics Live Dashboard</h1>
-      
+      <h1 style={{ color: '#333' }}>🚀 CloudMetrics Dashboard</h1>
+
+      {error && <Banner>Cannot load metrics: {error}</Banner>}
+      {alerts.map((alert) => <Banner key={alert}>Alert: {alert}</Banner>)}
+
       {/* Top Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '20px' }}>
-        <Card title="Live QPS" value={currentStats.qps} icon={<Activity />} color="#2563eb" />
-        <Card title="Avg Latency (ms)" value={currentStats.avgLatency} icon={<Clock />} color="#dc2626" />
-        <Card title="Status" value="Online" icon={<Server />} color="#16a34a" />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', marginBottom: '20px' }}>
+        <Card title="Queries per second" value={format(metrics.throughput_qps)} icon={<Activity />} color={BLUE} />
+        <Card title="Avg latency (ms)" value={format(metrics.avg_latency_ms)} icon={<Clock />} color={BLUE} />
+        <Card title="Sessions waiting on locks" value={format(metrics.lock_waiting_sessions)} icon={<Lock />} color={BLUE} />
+        <Card title="Status" value={status} icon={<Server />} color={{ Online: '#16a34a', Loading: '#666' }[status] ?? '#dc2626'} />
       </div>
 
-      {/* Main Chart */}
-      <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
-        <h3>Traffic Spike (Queries per Second)</h3>
-        <div style={{ height: '300px', width: '100%' }}>
-          <ResponsiveContainer>
-            <LineChart data={metrics}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="time" />
-              <YAxis />
-              <Tooltip />
-              <Line type="monotone" dataKey="qps" stroke="#2563eb" strokeWidth={3} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+      <div role="group" aria-label="Time range" style={{ marginBottom: '20px', display: 'flex', gap: '8px' }}>
+        {Object.entries(RANGES).map(([label, value]) => (
+          <button key={label} aria-pressed={hours === value} onClick={() => setHours(value)}
+            style={{ padding: '6px 14px', borderRadius: '6px', border: '1px solid #ccc', cursor: 'pointer',
+              backgroundColor: hours === value ? '#333' : 'white', color: hours === value ? 'white' : '#333' }}>
+            {label}
+          </button>
+        ))}
       </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', gap: '20px', marginBottom: '20px' }}>
+        <Chart {...chart} title="Throughput (queries per second)" lines={{ throughput_qps: ['Throughput', BLUE] }} />
+        <Chart {...chart} title="Query latency (ms)" limit={1000}
+          lines={{ avg_latency_ms: ['Average', BLUE], slowest_statement_ms: ['Slowest statement', ORANGE] }} />
+        <Chart {...chart} title="Sessions waiting on locks (peak)" lines={{ lock_waiting_sessions: ['Waiting sessions', BLUE] }} />
+        <Chart {...chart} title="Longest lock wait (ms, peak)" lines={{ longest_lock_wait_ms: ['Longest wait', BLUE] }} />
+      </div>
+
+      <div style={panel}>
+        <h3 style={{ marginTop: 0 }}>All metrics, latest sample</h3>
+        <table style={{ borderSpacing: '0 4px' }}>
+          <tbody>
+            {Object.entries(metrics).map(([name, value]) => (
+              <tr key={name}>
+                <th scope="row" style={{ textAlign: 'left', fontWeight: 'normal', color: '#666', paddingRight: '40px' }}>{name}</th>
+                <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{format(value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Chart({ title, data, hours, lines, limit }) {
+  const now = Date.now() / 1000;
+  const time = (ts, options) => new Date(ts * 1000).toLocaleString(undefined, options);
+  const tick = hours <= 24 ? { hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric' };
+  return (
+    <div style={{ ...panel, minWidth: 0 }}>
+      <h3 style={{ marginTop: 0 }}>{title}</h3>
+      <div style={{ height: '240px', width: '100%' }}>
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ right: 40 }}>
+            <CartesianGrid stroke="#eee" vertical={false} />
+            <XAxis dataKey="ts" type="number" domain={[now - hours * 3600, now]} allowDataOverflow
+              tickFormatter={(ts) => time(ts, tick)} stroke="#666" />
+            <YAxis stroke="#666" allowDecimals={false} />
+            <Tooltip labelFormatter={(ts) => time(ts)} formatter={format} />
+            {Object.keys(lines).length > 1 && <Legend />}
+            {limit && <ReferenceLine y={limit} ifOverflow="extendDomain" stroke="#dc2626" strokeDasharray="6 4"
+              label={{ value: '1 second limit', position: 'insideBottomLeft', fill: '#666', fontSize: 12 }} />}
+            {Object.entries(lines).map(([key, [name, color]]) => (
+              <Line key={key} dataKey={key} name={name} stroke={color} strokeWidth={2} dot={false} isAnimationActive={false} />
+            ))}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+function Banner({ children }) {
+  return (
+    <div role="alert" style={{ backgroundColor: '#fef2f2', border: '1px solid #dc2626', color: '#991b1b', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px' }}>
+      ⚠️ {children}
     </div>
   );
 }
@@ -69,7 +141,7 @@ export default function App() {
 // Simple Sub-component for cards
 function Card({ title, value, icon, color }) {
   return (
-    <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '15px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
+    <div style={{ ...panel, display: 'flex', alignItems: 'center', gap: '15px' }}>
       <div style={{ color: color }}>{icon}</div>
       <div>
         <p style={{ margin: 0, color: '#666', fontSize: '0.9rem' }}>{title}</p>

@@ -1,0 +1,21 @@
+name: test
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      PGHOST: localhost
+      PGUSER: admin
+      PGPASSWORD: password123
+      PGDATABASE: cloudmetrics_db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: docker compose up -d db
+      - run: timeout 60 bash -c 'until pg_isready; do sleep 1; done'
+      - run: pip install -r backend/requirements.txt pytest
+      - run: python -m pytest
+        working-directory: backend
