@@ -59,7 +59,7 @@ docker compose --profile tools up simulator   # in a second terminal, to generat
 Open http://localhost:3000. If you ran an older version, run `docker compose down -v` first,
 because `init.sql` only runs on a new database.
 
-Without Docker, you need PostgreSQL 14 or newer (tested on 18) with
+Without Docker, you need PostgreSQL 14 or newer (tested on 15 and 18) with
 `shared_preload_libraries = 'pg_stat_statements'`. Set `PGHOST`, `PGPORT`, `PGUSER`,
 `PGPASSWORD` and `PGDATABASE`, then:
 
@@ -103,6 +103,8 @@ Run on 25 December 2026, on Windows with PostgreSQL 18:
 - The 30-day view, using 259,195 made-up rows (30 days at one every 10 seconds). The API
   answered in 167 ms and the table took 26 MB.
 
+The tests also pass on GitHub Actions, against PostgreSQL 15 from the Docker Compose file.
+
 Not done:
 
 - **The Lambda has not been deployed to AWS**, and no real SNS message has been sent.
@@ -111,5 +113,5 @@ Not done:
 - `aws-deployment/cloudformation.yaml` is an unfinished draft and has never been deployed.
   It has no ECS service and does not include the Lambda.
 - The collector has not been left running for 30 real days.
-- The Docker Compose setup and the GitHub Actions workflow have not been run since the
-  collector was added.
+- The full Docker Compose setup has not been run since the collector was added. Only its
+  database service has, on GitHub Actions.
